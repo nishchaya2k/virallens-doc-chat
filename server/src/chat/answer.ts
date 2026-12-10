@@ -159,7 +159,7 @@ export async function standaloneQuestion(question: string, history: { role: "use
       },
       { role: "user", content: `Conversation:\n${transcript}\n\nLatest question: ${question}` },
     ],
-    { maxTokens: 200 },
+    { maxTokens: 1000 },
   );
   return rewritten.trim().replace(/^"|"$/g, "") || question;
 }

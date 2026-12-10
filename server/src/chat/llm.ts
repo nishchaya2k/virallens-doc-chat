@@ -22,7 +22,9 @@ export async function complete(messages: Message[], opts: { json?: boolean; maxT
       model: config.groqModel,
       messages,
       temperature: 0,
-      max_tokens: opts.maxTokens ?? 1200,
+      // gpt-oss models reason before answering; reasoning tokens count toward max_tokens.
+      max_tokens: opts.maxTokens ?? 4000,
+      ...(config.groqModel.startsWith("openai/gpt-oss") ? { reasoning_effort: "low" } : {}),
       ...(opts.json ? { response_format: { type: "json_object" } } : {}),
     }),
     signal: AbortSignal.timeout(60_000),
@@ -32,7 +34,17 @@ export async function complete(messages: Message[], opts: { json?: boolean; maxT
 
   if (res.status === 429) throw new LlmError("LLM rate limited", "The free AI quota is busy right now. Wait a minute and ask again.");
   if (res.status === 401) throw new LlmError("LLM auth failed", "The server's Groq API key was rejected. Check GROQ_API_KEY in .env.");
-  if (!res.ok) throw new LlmError(`LLM HTTP ${res.status}`, "The answer service returned an error. Please try again.");
+  if (!res.ok) {
+    // Groq's error body says what went wrong (e.g. model_decommissioned). It never contains document text.
+    const detail = (await res.text().catch(() => "")).slice(0, 500);
+    const decommissioned = /decommissioned|model_not_found|does not exist/i.test(detail);
+    throw new LlmError(
+      `LLM HTTP ${res.status} (model ${config.groqModel}): ${detail}`,
+      decommissioned
+        ? `The AI model "${config.groqModel}" is no longer available on Groq. Set GROQ_MODEL in .env to a current model.`
+        : "The answer service returned an error. Please try again.",
+    );
+  }
 
   const data = (await res.json()) as { choices?: { message?: { content?: string } }[] };
   const content = data.choices?.[0]?.message?.content;
