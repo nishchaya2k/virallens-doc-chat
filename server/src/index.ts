@@ -1,0 +1,22 @@
+import cookieParser from "cookie-parser";
+import express, { type NextFunction, type Request, type Response } from "express";
+import { authRouter } from "./auth.js";
+import { config } from "./config.js";
+import { migrate } from "./db.js";
+
+const app = express();
+app.disable("x-powered-by");
+app.use(express.json({ limit: "100kb" }));
+app.use(cookieParser());
+
+app.get("/api/health", (_req, res) => res.json({ ok: true }));
+app.use("/api/auth", authRouter);
+
+// Express 5 forwards rejected promises here. Never leak internals to the client.
+app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
+  console.error(err);
+  res.status(500).json({ error: "Something went wrong" });
+});
+
+await migrate();
+app.listen(config.port, () => console.log(`API listening on :${config.port}`));
