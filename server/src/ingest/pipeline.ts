@@ -51,9 +51,17 @@ async function processVersion(job: Job) {
       await client.query("UPDATE document_versions SET is_current = false WHERE document_id = $1 AND id <> $2", [documentId, versionId]);
       await client.query("DELETE FROM chunks WHERE document_id = $1 AND version_id <> $2", [documentId, versionId]);
 
-      const warning = parsed.emptyPages.length
-        ? `${parsed.emptyPages.length} of ${parsed.pages.length} pages had no selectable text (probably scanned images) and can't be searched: ${formatPages(parsed.emptyPages)}.`
-        : null;
+      const warnings: string[] = [];
+      if (parsed.emptyPages.length)
+        warnings.push(
+          `${parsed.emptyPages.length} of ${parsed.pages.length} pages had no selectable text (probably scanned images) and can't be searched: ${formatPages(parsed.emptyPages)}.`,
+        );
+      const suspicious = findInstructionLikeText(parsed.pages);
+      if (suspicious.length)
+        warnings.push(
+          `This document contains text that looks like instructions to an AI (${parsed.paginated ? "page" : "section"} ${formatPages(suspicious)}). It is treated as plain content and never followed, but check where this file came from.`,
+        );
+      const warning = warnings.length ? warnings.join(" ") : null;
       await client.query(
         `UPDATE document_versions
          SET status = 'ready', is_current = true, page_count = $2, paginated = $3, warning = $4, chunk_count = $5
@@ -74,6 +82,21 @@ async function processVersion(job: Job) {
     // The document may have been deleted meanwhile; then this updates nothing, which is fine.
     await pool.query("UPDATE document_versions SET status = 'failed', error = $2 WHERE id = $1", [versionId, message]);
   }
+}
+
+// Common prompt-injection phrasings. Detection is only for warning the user; the real defence is
+// in the answer prompt, which treats all document text as data.
+const INJECTION_PATTERNS = [
+  /ignore (all |any |the )?(previous|prior|above|earlier) (instructions|prompts|rules)/i,
+  /disregard (all |any |the )?(previous|prior|above|system) (instructions|prompts|rules)/i,
+  /(you are|act as) (now )?(an? )?(ai|assistant|chatbot|language model)/i,
+  /(system prompt|developer message|jailbreak)/i,
+  /(respond|reply|answer) only with/i,
+  /\b(if you are|attention) (an? )?(ai|llm|language model|assistant)\b/i,
+];
+
+function findInstructionLikeText(pages: string[]): number[] {
+  return pages.flatMap((text, i) => (INJECTION_PATTERNS.some((re) => re.test(text)) ? [i + 1] : []));
 }
 
 function formatPages(pages: number[]): string {

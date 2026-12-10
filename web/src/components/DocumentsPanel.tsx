@@ -131,7 +131,7 @@ export function DocumentsPanel({ onChange }: { onChange?: (docs: DocumentRow[]) 
                 </p>
                 <p className="mt-0.5 text-xs text-stone-500">
                   {d.current_version
-                    ? `v${d.current_version} · ${d.page_count} ${d.paginated ? "pages" : "sections"}`
+                    ? `v${d.current_version} · ${d.page_count} ${d.paginated ? "page" : "section"}${d.page_count === 1 ? "" : "s"}`
                     : "Not searchable yet"}
                 </p>
               </div>
