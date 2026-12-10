@@ -3,6 +3,8 @@ import express, { type NextFunction, type Request, type Response } from "express
 import { authRouter } from "./auth.js";
 import { config } from "./config.js";
 import { migrate } from "./db.js";
+import { documentsRouter } from "./documents.js";
+import { failInterruptedJobs } from "./ingest/pipeline.js";
 
 const app = express();
 app.disable("x-powered-by");
@@ -11,6 +13,7 @@ app.use(cookieParser());
 
 app.get("/api/health", (_req, res) => res.json({ ok: true }));
 app.use("/api/auth", authRouter);
+app.use("/api/documents", documentsRouter);
 
 // Express 5 forwards rejected promises here. Never leak internals to the client.
 app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
@@ -19,4 +22,5 @@ app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
 });
 
 await migrate();
+await failInterruptedJobs();
 app.listen(config.port, () => console.log(`API listening on :${config.port}`));

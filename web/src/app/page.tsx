@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { DocumentsPanel } from "@/components/DocumentsPanel";
 import { api, type User } from "@/lib/api";
 
 export default function Home() {
@@ -22,7 +23,7 @@ export default function Home() {
   if (!user) return <main className="p-8 text-sm text-stone-500">Loading…</main>;
 
   return (
-    <main className="min-h-screen bg-stone-50">
+    <main className="flex h-screen flex-col bg-stone-50">
       <header className="flex items-center justify-between border-b border-stone-200 bg-white px-6 py-3">
         <span className="font-semibold text-stone-900">DocChat</span>
         <div className="flex items-center gap-4 text-sm text-stone-600">
@@ -32,7 +33,14 @@ export default function Home() {
           </button>
         </div>
       </header>
-      <p className="p-6 text-sm text-stone-500">Documents and chat are coming in the next steps.</p>
+      <div className="flex min-h-0 flex-1">
+        <aside className="w-80 shrink-0 border-r border-stone-200 bg-stone-50">
+          <DocumentsPanel />
+        </aside>
+        <section className="flex flex-1 items-center justify-center p-6 text-sm text-stone-500">
+          Chat is coming in the next step.
+        </section>
+      </div>
     </main>
   );
 }
