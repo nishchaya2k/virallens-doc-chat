@@ -25,4 +25,12 @@ app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
 
 await migrate();
 await failInterruptedJobs();
-app.listen(config.port, () => console.log(`API listening on :${config.port}`));
+app.listen(config.port, () => {
+  console.log(`API listening on :${config.port}`);
+  // Show whether a key was found without ever printing it.
+  console.log(
+    config.groqApiKey
+      ? `Groq API key loaded (ends in …${config.groqApiKey.slice(-4)})`
+      : "WARNING: GROQ_API_KEY is not set. Chat will not work. Put it in .env next to docker-compose.yml.",
+  );
+});
