@@ -1,0 +1,193 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
+import { api } from "@/lib/api";
+import type { DocumentRow } from "@/lib/types";
+
+const ACCEPT = ".pdf,.docx,.txt,.md";
+
+export function DocumentsPanel({ onChange }: { onChange?: (docs: DocumentRow[]) => void }) {
+  const [docs, setDocs] = useState<DocumentRow[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [notice, setNotice] = useState<{ kind: "error" | "info"; text: string } | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const versionTarget = useRef<string | null>(null);
+
+  const fetchDocs = () => api<{ documents: DocumentRow[] }>("/documents").then((d) => d.documents);
+  const apply = useCallback(
+    (documents: DocumentRow[]) => {
+      setDocs(documents);
+      setLoaded(true);
+      onChange?.(documents);
+    },
+    [onChange],
+  );
+  const refresh = useCallback(() => fetchDocs().then(apply), [apply]);
+
+  useEffect(() => {
+    fetchDocs().then(apply).catch(() => {});
+  }, [apply]);
+
+  // Poll while anything is processing.
+  const processing = docs.some((d) => d.latest_status === "processing");
+  useEffect(() => {
+    if (!processing) return;
+    const t = setInterval(() => refresh().catch(() => {}), 2000);
+    return () => clearInterval(t);
+  }, [processing, refresh]);
+
+  async function uploadFiles(files: FileList | File[], documentId?: string) {
+    setNotice(null);
+    for (const file of Array.from(files)) {
+      const form = new FormData();
+      form.append("file", file);
+      if (documentId) form.append("documentId", documentId);
+      try {
+        const res = await api<{ isNewVersion: boolean; document: DocumentRow }>("/documents", { method: "POST", body: form });
+        if (res.isNewVersion)
+          setNotice({
+            kind: "info",
+            text: `"${file.name}" is being added as version ${res.document.latest_version} of "${res.document.title}". It replaces the old version once processing finishes.`,
+          });
+      } catch (err) {
+        setNotice({ kind: "error", text: `${file.name}: ${(err as Error).message}` });
+      }
+    }
+    await refresh();
+  }
+
+  async function remove(id: string) {
+    setConfirmDelete(null);
+    try {
+      await api(`/documents/${id}`, { method: "DELETE" });
+    } catch (err) {
+      setNotice({ kind: "error", text: (err as Error).message });
+    }
+    await refresh();
+  }
+
+  function onDrop(e: DragEvent) {
+    e.preventDefault();
+    setDragging(false);
+    if (e.dataTransfer.files.length) uploadFiles(e.dataTransfer.files);
+  }
+
+  return (
+    <section className="flex h-full flex-col">
+      <div className="border-b border-stone-200 p-4">
+        <h2 className="mb-3 text-sm font-semibold text-stone-900">Your documents</h2>
+        <div
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragging(true);
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={onDrop}
+          onClick={() => {
+            versionTarget.current = null;
+            fileInput.current?.click();
+          }}
+          className={`cursor-pointer rounded-lg border-2 border-dashed px-3 py-5 text-center text-sm transition ${
+            dragging ? "border-stone-900 bg-stone-100" : "border-stone-300 hover:border-stone-500"
+          }`}
+        >
+          <p className="font-medium text-stone-800">Drop files or click to upload</p>
+          <p className="mt-1 text-xs text-stone-500">PDF, Word, .txt or .md · up to 25 MB</p>
+        </div>
+        <input
+          ref={fileInput}
+          type="file"
+          accept={ACCEPT}
+          multiple
+          hidden
+          onChange={(e) => {
+            if (e.target.files?.length) uploadFiles(e.target.files, versionTarget.current ?? undefined);
+            e.target.value = "";
+          }}
+        />
+        {notice && (
+          <p
+            className={`mt-3 rounded-lg px-3 py-2 text-xs ${
+              notice.kind === "error" ? "bg-red-50 text-red-700" : "bg-sky-50 text-sky-800"
+            }`}
+          >
+            {notice.text}
+          </p>
+        )}
+      </div>
+
+      <ul className="flex-1 space-y-2 overflow-y-auto p-4">
+        {loaded && docs.length === 0 && (
+          <li className="text-sm text-stone-500">No documents yet. Upload one to start asking questions.</li>
+        )}
+        {docs.map((d) => (
+          <li key={d.id} className="rounded-lg border border-stone-200 bg-white p-3 text-sm">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <p className="truncate font-medium text-stone-900" title={d.title}>
+                  {d.title}
+                </p>
+                <p className="mt-0.5 text-xs text-stone-500">
+                  {d.current_version
+                    ? `v${d.current_version} · ${d.page_count} ${d.paginated ? "pages" : "sections"}`
+                    : "Not searchable yet"}
+                </p>
+              </div>
+              <StatusBadge doc={d} />
+            </div>
+
+            {d.latest_status === "processing" && d.current_version && (
+              <p className="mt-2 text-xs text-stone-500">
+                Processing v{d.latest_version}. Answers still use v{d.current_version} until it&apos;s ready.
+              </p>
+            )}
+            {d.latest_status === "failed" && <p className="mt-2 text-xs text-red-700">{d.latest_error}</p>}
+            {d.warning && d.latest_status !== "failed" && <p className="mt-2 text-xs text-amber-700">⚠ {d.warning}</p>}
+
+            <div className="mt-2 flex gap-3 text-xs">
+              {confirmDelete === d.id ? (
+                <>
+                  <span className="text-stone-700">Delete permanently?</span>
+                  <button onClick={() => remove(d.id)} className="font-medium text-red-700 underline">
+                    Delete
+                  </button>
+                  <button onClick={() => setConfirmDelete(null)} className="text-stone-500 underline">
+                    Cancel
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    onClick={() => {
+                      versionTarget.current = d.id;
+                      fileInput.current?.click();
+                    }}
+                    disabled={d.latest_status === "processing"}
+                    className="text-stone-600 underline hover:text-stone-900 disabled:opacity-40"
+                  >
+                    Upload new version
+                  </button>
+                  <button onClick={() => setConfirmDelete(d.id)} className="text-stone-600 underline hover:text-red-700">
+                    Delete
+                  </button>
+                </>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function StatusBadge({ doc }: { doc: DocumentRow }) {
+  const styles = {
+    processing: "bg-amber-50 text-amber-800",
+    ready: "bg-emerald-50 text-emerald-800",
+    failed: "bg-red-50 text-red-700",
+  } as const;
+  const label = { processing: "Processing…", ready: "Ready", failed: "Failed" }[doc.latest_status];
+  return <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${styles[doc.latest_status]}`}>{label}</span>;
+}
