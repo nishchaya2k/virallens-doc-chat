@@ -19,7 +19,7 @@ Open http://localhost:3000.
 ### Local development (without Docker for the apps)
 
 ```bash
-docker compose up db                 # Postgres + pgvector on :5432
+docker compose up db                 # Postgres + pgvector on :5433
 cd server && npm install && npm run dev   # API on :4000
 cd web && npm install && npm run dev      # web on :3000
 ```
