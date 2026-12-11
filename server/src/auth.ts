@@ -4,6 +4,7 @@ import { Router, type NextFunction, type Request, type Response } from "express"
 import { z } from "zod";
 import { config } from "./config.js";
 import { pool } from "./db.js";
+import { signInMessage, signInRetryAfter } from "./rateLimit.js";
 
 export const SESSION_COOKIE = "session";
 
@@ -73,6 +74,8 @@ authRouter.post("/login", async (req, res) => {
   const parsed = credentials.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Invalid email or password" });
   const { email, password } = parsed.data;
+  const wait = signInRetryAfter(email);
+  if (wait) return res.status(429).set("Retry-After", String(wait)).json({ error: signInMessage(wait) });
   const { rows } = await pool.query<{ id: string; password_hash: string }>(
     "SELECT id, password_hash FROM users WHERE email = $1",
     [email],

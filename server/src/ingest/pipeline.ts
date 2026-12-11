@@ -8,8 +8,34 @@ type Job = { versionId: string; documentId: string; userId: string; title: strin
 // One document at a time: embedding is CPU-heavy, and a queue keeps the API responsive.
 let queue: Promise<void> = Promise.resolve();
 
+// Uploads wait in memory until processed. Cap them so a burst of large files can't exhaust the
+// server's memory (512 MB on the free host), and so one user can't fill the queue for everyone.
+export const MAX_QUEUED_PER_USER = 3;
+const MAX_QUEUED_BYTES = 75 * 1024 * 1024;
+let queuedBytes = 0;
+const queuedPerUser = new Map<string, number>();
+
+/** Why a new upload must wait, or null if it can be queued now. */
+export function queueFullReason(userId: string, bytes: number): string | null {
+  if ((queuedPerUser.get(userId) ?? 0) >= MAX_QUEUED_PER_USER)
+    return `You already have ${MAX_QUEUED_PER_USER} documents processing. Upload more once they're ready.`;
+  if (queuedBytes + bytes > MAX_QUEUED_BYTES) return "The server is busy processing other uploads. Please try again in a minute.";
+  return null;
+}
+
 export function enqueue(job: Job) {
-  queue = queue.then(() => processVersion(job)).catch((err) => console.error("ingest queue error", err));
+  const size = job.buffer.length;
+  queuedBytes += size;
+  queuedPerUser.set(job.userId, (queuedPerUser.get(job.userId) ?? 0) + 1);
+  queue = queue
+    .then(() => processVersion(job))
+    .catch((err) => console.error("ingest queue error", err))
+    .finally(() => {
+      queuedBytes -= size;
+      const n = (queuedPerUser.get(job.userId) ?? 1) - 1;
+      if (n > 0) queuedPerUser.set(job.userId, n);
+      else queuedPerUser.delete(job.userId);
+    });
 }
 
 async function processVersion(job: Job) {

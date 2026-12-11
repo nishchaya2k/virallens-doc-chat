@@ -1,12 +1,19 @@
 import { Router, type Response } from "express";
 import { z } from "zod";
 import { requireAuth } from "../auth.js";
+import { llmRetryAfter } from "../rateLimit.js";
 import { generateAnswer, sourceId, standaloneQuestion, type Answer } from "./answer.js";
 import { LlmError } from "./llm.js";
 import { retrieve, sampleDocument, type RetrievedChunk } from "./retrieve.js";
 
 export const chatRouter = Router();
 chatRouter.use(requireAuth);
+// Every route here calls Groq: protect the shared free quota.
+chatRouter.use((req, res, next) => {
+  const limited = llmRetryAfter(req.userId!);
+  if (limited) return res.status(429).set("Retry-After", String(limited.seconds)).json({ error: limited.message });
+  next();
+});
 
 const body = z.object({
   question: z.string().trim().min(1, "Ask a question.").max(2000, "Keep the question under 2000 characters."),

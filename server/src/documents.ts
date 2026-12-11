@@ -4,7 +4,7 @@ import multer from "multer";
 import { z } from "zod";
 import { requireAuth } from "./auth.js";
 import { pool } from "./db.js";
-import { enqueue } from "./ingest/pipeline.js";
+import { enqueue, queueFullReason } from "./ingest/pipeline.js";
 import { detectKind } from "./ingest/parse.js";
 
 export const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
@@ -54,6 +54,9 @@ documentsRouter.post("/", (req, res, next) => {
   const filename = Buffer.from(file.originalname, "latin1").toString("utf8").slice(0, 255);
   const kind = detectKind(file.buffer, filename);
   if (!kind) return res.status(415).json({ error: "Unsupported file. Upload a PDF, Word (.docx), .txt or .md file." });
+
+  const busy = queueFullReason(req.userId!, file.size);
+  if (busy) return res.status(429).json({ error: busy });
 
   const sha256 = createHash("sha256").update(file.buffer).digest("hex");
   const title = filename.replace(/\.[^.]+$/, "").trim() || filename;

@@ -132,6 +132,10 @@ when the API starts, each in a transaction, tracked in `schema_migrations`; the 
 - **Same-origin API:** the browser calls `/api/*` on the web origin, which proxies to Express, so there is no
   CORS configuration to get wrong. Every API response is `Cache-Control: no-store`.
 - **Uploads:** type checked from file bytes, 25 MB limit, kept in memory only; pdf.js runs with XFA forms off.
+  At most 3 documents waiting per user and about 75 MB waiting in total, so a burst of uploads can't exhaust
+  the server's memory.
+- **Rate limits (in memory):** 10 sign-in attempts per email per 15 minutes; 10 questions or summaries per
+  user per minute and 20 per minute across all users, which protects the shared Groq quota on the demo.
 - **Logs:** the app's own log lines contain no document text, titles or questions; a chat request logs only
   counts and page numbers.
 
@@ -171,8 +175,9 @@ when the API starts, each in a transaction, tracked in `schema_migrations`; the 
 - **Streaming answers.** Left out on purpose (see the first decision above).
 - **Server-side chat history, sharing, teams.** Each adds data that must be isolated and deleted; not
   needed to show the core.
-- **Password reset, email verification, login rate limiting.** Standard production work, not core to
-  this assignment. Rate limiting is the first thing I'd add.
+- **Password reset, email verification, sign-up and IP-based limits.** Standard production work, not core to
+  this assignment. The demo has basic in-memory rate limits (see Security notes); a production version would
+  keep them in a shared store and add per-IP limits.
 - **Database row-level security.** Isolation is enforced in the application's queries; Postgres RLS would be
   a second, independent layer.
 - **Exhaustive whole-document answers.** *Summarise* samples up to 14 passages across a document, so a
@@ -207,8 +212,10 @@ when the API starts, each in a transaction, tracked in `schema_migrations`; the 
 7. **Isolation lives in application code.** Every query filters by user, but there is no database-level RLS
    behind it, so a future query that forgets the filter would not be caught by the database. Separately,
    sign-up says when an email already has an account, which reveals who has signed up.
-8. **Single process.** The ingest queue is in memory: an upload in progress when the server restarts is
-   marked failed and must be re-uploaded. Fine for a demo, not for production (use a job queue).
+8. **Single process.** The ingest queue and rate-limit counters are in memory: an upload in progress when the
+   server restarts is marked failed and must be re-uploaded, and PDF parsing runs on the API's main thread, so a
+   very heavy PDF slows other requests while it is parsed. Fine for a demo, not for production (use a job queue
+   and worker processes).
 9. **Free-tier rate limits.** When Groq rate-limits, the user gets a clear "wait a minute" message rather
    than an answer.
 
@@ -291,6 +298,7 @@ Browser ──► Vercel (Next.js) ──/api/* rewrite──► Render (Express
 ```
 server/src/
   index.ts           Express app, no-store header, error handler, runs migrations on start
+  rateLimit.ts       in-memory limits for sign-in and for Groq-backed requests
   auth.ts            sign up / login / sessions, requireAuth
   documents.ts       upload, list, delete, version selection
   ingest/            parse.ts (file type, PDF layout), chunk.ts, embeddings.ts, pipeline.ts (queue + version swap)
