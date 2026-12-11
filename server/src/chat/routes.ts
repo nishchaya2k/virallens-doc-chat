@@ -31,6 +31,11 @@ chatRouter.post("/", async (req, res) => {
     }
 
     const answer = await generateAnswer(searchQuery, chunks);
+    // Metadata only, never document text or the question: enough to see why an answer was refused.
+    console.log(
+      `chat: ${answer.status}, ${answer.status === "answered" ? answer.sentences.length : 0} sentences kept, ` +
+        `${answer.dropped} dropped by quote check; searched ${chunks.map((c) => `${c.title.slice(0, 24)} p${c.page}`).join(", ")}`,
+    );
     const cited = new Set(answer.status === "answered" ? answer.sentences.flatMap((s) => s.citations.map((c) => c.source)) : []);
     res.json({
       ...answer,

@@ -12,7 +12,7 @@ export class LlmError extends Error {
 type Message = { role: "system" | "user" | "assistant"; content: string };
 
 /** Groq's OpenAI-compatible chat API. temperature 0: we want the same grounded answer every time. */
-export async function complete(messages: Message[], opts: { json?: boolean; maxTokens?: number } = {}): Promise<string> {
+export async function complete(messages: Message[], opts: { json?: boolean; maxTokens?: number; reasoningEffort?: "low" | "medium" | "high" } = {}): Promise<string> {
   if (!config.groqApiKey) throw new LlmError("GROQ_API_KEY missing", "The server has no Groq API key configured. Add GROQ_API_KEY to .env.");
 
   const res = await fetch(`${config.groqBaseUrl}/chat/completions`, {
@@ -24,7 +24,7 @@ export async function complete(messages: Message[], opts: { json?: boolean; maxT
       temperature: 0,
       // gpt-oss models reason before answering; reasoning tokens count toward max_tokens.
       max_tokens: opts.maxTokens ?? 4000,
-      ...(config.groqModel.startsWith("openai/gpt-oss") ? { reasoning_effort: "low" } : {}),
+      ...(config.groqModel.startsWith("openai/gpt-oss") ? { reasoning_effort: opts.reasoningEffort ?? "low" } : {}),
       ...(opts.json ? { response_format: { type: "json_object" } } : {}),
     }),
     signal: AbortSignal.timeout(60_000),
