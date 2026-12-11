@@ -29,7 +29,7 @@ Sign up, upload everything except the `v2` file, and wait until each shows **Rea
 | # | Ask | Expected answer | Cited page |
 |---|---|---|---|
 | 2.1 | How many days of earned leave do I get per year? | 18 days | Handbook p3 |
-| 2.2 | What is the meal allowance in Kanpur? | INR 900 per day (Tier 3). Kanpur is near the end of a table that spans pages | Handbook p5 or p6 |
+| 2.2 | What is the meal allowance in Kanpur? | INR 900 per day (Tier 3). Kanpur is near the end of a table that spans pages | Handbook p5 |
 | 2.3 | What is the hotel cap in Pune? | INR 6,000 per night (Tier 2) | Handbook p5 |
 | 2.4 | How many days a week can I work from home? | Up to 2, with manager agreement; new joiners are in the office for their first 30 days. This text is in the right-hand column of a two-column page | Handbook p4 |
 | 2.5 | How much notice do I need to give when I resign? | **Must list each case**: 60 days for managers and above, 30 days for others, 15 days during probation. "30 days" alone is a wrong answer | Handbook p8 |
