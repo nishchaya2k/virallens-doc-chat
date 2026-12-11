@@ -4,6 +4,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ChatPanel, type ChatControl } from "@/components/ChatPanel";
 import { DocumentsPanel } from "@/components/DocumentsPanel";
+import { Logo } from "@/components/Logo";
+import { LogOut } from "lucide-react";
 import { api, type User } from "@/lib/api";
 import type { DocumentRow } from "@/lib/types";
 
@@ -50,7 +52,7 @@ export default function Home() {
   return (
     <main className="flex h-screen flex-col bg-stone-50">
       <header className="flex items-center justify-between border-b border-stone-200 bg-white px-6 py-3">
-        <span className="font-semibold text-stone-900">DocChat</span>
+        <Logo />
         <div className="flex items-center gap-4 text-sm text-stone-600">
           <span>{user.email}</span>
           <button
@@ -58,8 +60,10 @@ export default function Home() {
             disabled={signingOut}
             className="inline-flex items-center gap-1.5 underline hover:text-stone-900 disabled:no-underline disabled:opacity-60"
           >
-            {signingOut && (
+            {signingOut ? (
               <span className="h-3 w-3 animate-spin rounded-full border-2 border-stone-300 border-t-stone-700" aria-hidden />
+            ) : (
+              <LogOut className="h-3.5 w-3.5" aria-hidden />
             )}
             {signingOut ? "Signing out…" : "Sign out"}
           </button>

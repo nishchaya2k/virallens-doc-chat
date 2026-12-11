@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
+import { Eye, EyeOff } from "lucide-react";
+import { Logo } from "@/components/Logo";
 import { api, wakeServer } from "@/lib/api";
 
 export function AuthForm({ mode }: { mode: "login" | "signup" }) {
@@ -44,7 +46,9 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
   return (
     <main className="flex min-h-screen items-center justify-center bg-stone-50 px-4">
       <div className="w-full max-w-sm">
-        <h1 className="mb-1 text-2xl font-semibold text-stone-900">DocChat</h1>
+        <h1 className="mb-2">
+          <Logo size="lg" />
+        </h1>
         <p className="mb-8 text-sm text-stone-500">
           {isSignup ? "Create an account to chat with your documents." : "Sign in to your documents."}
         </p>
@@ -89,7 +93,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
                 aria-pressed={showPassword}
                 className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-1 text-stone-500 hover:text-stone-900"
               >
-                <EyeIcon crossed={showPassword} />
+                {showPassword ? <EyeOff className="h-4 w-4" aria-hidden /> : <Eye className="h-4 w-4" aria-hidden />}
               </button>
             </div>
             {isSignup && <span className="mt-1 block text-xs text-stone-500">At least 8 characters.</span>}
@@ -113,13 +117,3 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
   );
 }
 
-/** An eye to reveal the password; crossed out while it is visible (click to hide). */
-function EyeIcon({ crossed }: { crossed: boolean }) {
-  return (
-    <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" />
-      <circle cx="12" cy="12" r="3" />
-      {crossed && <path d="M4 4l16 16" />}
-    </svg>
-  );
-}
