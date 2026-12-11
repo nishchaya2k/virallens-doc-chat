@@ -19,8 +19,21 @@ export default function Home() {
       .catch(() => router.replace("/login"));
   }, [router]);
 
+  const [signingOut, setSigningOut] = useState(false);
+
+  // Keep the free-tier API awake while someone is actively using the app (tab visible), so they
+  // don't hit a one-minute cold start in the middle of a session.
+  useEffect(() => {
+    const ping = () => {
+      if (document.visibilityState === "visible") fetch("/api/health", { cache: "no-store" }).catch(() => {});
+    };
+    const t = setInterval(ping, 10 * 60 * 1000);
+    return () => clearInterval(t);
+  }, []);
+
   async function logout() {
-    await api("/auth/logout", { method: "POST" });
+    setSigningOut(true);
+    await api("/auth/logout", { method: "POST" }).catch(() => {});
     router.replace("/login");
   }
 
@@ -40,8 +53,15 @@ export default function Home() {
         <span className="font-semibold text-stone-900">DocChat</span>
         <div className="flex items-center gap-4 text-sm text-stone-600">
           <span>{user.email}</span>
-          <button onClick={logout} className="underline hover:text-stone-900">
-            Sign out
+          <button
+            onClick={logout}
+            disabled={signingOut}
+            className="inline-flex items-center gap-1.5 underline hover:text-stone-900 disabled:no-underline disabled:opacity-60"
+          >
+            {signingOut && (
+              <span className="h-3 w-3 animate-spin rounded-full border-2 border-stone-300 border-t-stone-700" aria-hidden />
+            )}
+            {signingOut ? "Signing out…" : "Sign out"}
           </button>
         </div>
       </header>

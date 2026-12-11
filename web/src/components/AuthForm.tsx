@@ -2,15 +2,27 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
-import { api } from "@/lib/api";
+import { useEffect, useState, type FormEvent } from "react";
+import { api, wakeServer } from "@/lib/api";
 
 export function AuthForm({ mode }: { mode: "login" | "signup" }) {
   const router = useRouter();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  // "slow" once the server hasn't answered for a few seconds: it is waking up from sleep.
+  const [server, setServer] = useState<"checking" | "slow" | "ready" | "down">("checking");
   const isSignup = mode === "signup";
+
+  useEffect(() => {
+    let alive = true;
+    const slow = setTimeout(() => alive && setServer((s) => (s === "checking" ? "slow" : s)), 2500);
+    wakeServer().then((ok) => alive && setServer(ok ? "ready" : "down"));
+    return () => {
+      alive = false;
+      clearTimeout(slow);
+    };
+  }, []);
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -36,6 +48,18 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
         <p className="mb-8 text-sm text-stone-500">
           {isSignup ? "Create an account to chat with your documents." : "Sign in to your documents."}
         </p>
+        {server === "slow" && (
+          <p className="mb-4 flex items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900" role="status">
+            <span className="h-3 w-3 shrink-0 animate-spin rounded-full border-2 border-amber-300 border-t-amber-800" aria-hidden />
+            Starting the server. Free hosting sleeps when idle, so the first visit can take up to a minute. You can
+            fill in the form meanwhile.
+          </p>
+        )}
+        {server === "down" && (
+          <p className="mb-4 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700" role="status">
+            The server isn&apos;t responding. Please refresh the page in a minute.
+          </p>
+        )}
         <form onSubmit={onSubmit} className="space-y-4 rounded-xl border border-stone-200 bg-white p-6 shadow-sm">
           <label className="block">
             <span className="mb-1 block text-sm font-medium text-stone-700">Email</span>

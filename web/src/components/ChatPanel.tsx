@@ -156,11 +156,7 @@ export function ChatPanel({
                 />
               ),
             )}
-            {busy && (
-              <p className="text-sm text-stone-500">
-                Searching your documents…
-              </p>
-            )}
+            {busy && <Thinking />}
             <div ref={bottom} />
           </div>
         </div>
@@ -403,10 +399,44 @@ function SourceStatus({
   return null;
 }
 
+/** Answers sit on the left (questions are on the right), labelled so it's clear who is speaking. */
 function Bubble({ children }: { children: ReactNode }) {
   return (
-    <div className="rounded-2xl border border-stone-200 bg-white px-4 py-3 text-sm text-stone-800 shadow-sm">
-      {children}
+    <div className="flex justify-start">
+      <div className="max-w-[85%]">
+        <p className="mb-1 pl-1 text-xs font-medium text-stone-500">DocChat</p>
+        <div className="rounded-2xl rounded-tl-md border border-stone-200 bg-white px-4 py-3 text-sm text-stone-800 shadow-sm">
+          {children}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** The real steps of answering, shown as time passes, so a slow free-tier response doesn't look stuck. */
+const STEPS = [
+  { after: 0, text: "Searching your documents…" },
+  { after: 3000, text: "Reading the most relevant passages…" },
+  { after: 7000, text: "Checking every quote against your documents…" },
+  { after: 20000, text: "Still working. The free server can be slow, thanks for waiting…" },
+];
+
+function Thinking() {
+  const [step, setStep] = useState(0);
+  useEffect(() => {
+    const timers = STEPS.slice(1).map((s, i) => setTimeout(() => setStep(i + 1), s.after));
+    return () => timers.forEach(clearTimeout);
+  }, []);
+  return (
+    <div className="flex justify-start" role="status" aria-live="polite">
+      <div className="flex items-center gap-2 rounded-2xl rounded-tl-md border border-stone-200 bg-white px-4 py-3 text-sm text-stone-600 shadow-sm">
+        <span className="flex gap-1" aria-hidden>
+          <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-stone-400 [animation-delay:-0.3s]" />
+          <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-stone-400 [animation-delay:-0.15s]" />
+          <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-stone-400" />
+        </span>
+        {STEPS[step].text}
+      </div>
     </div>
   );
 }
