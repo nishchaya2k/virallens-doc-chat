@@ -54,7 +54,9 @@ async function processVersion(job: Job) {
       const warnings: string[] = [];
       if (parsed.emptyPages.length)
         warnings.push(
-          `${parsed.emptyPages.length} of ${parsed.pages.length} pages are images with little or no selectable text (probably scanned), so their content can't be searched: page ${formatPages(parsed.emptyPages)}.`,
+          parsed.emptyPages.length === 1
+          ? `Page ${parsed.emptyPages[0]} is an image with little or no selectable text (probably scanned), so its content can't be searched.`
+          : `${parsed.emptyPages.length} of ${parsed.pages.length} pages are images with little or no selectable text (probably scanned), so their content can't be searched: pages ${formatPages(parsed.emptyPages)}.`,
         );
       const suspicious = findInstructionLikeText(parsed.pages);
       if (suspicious.length)
