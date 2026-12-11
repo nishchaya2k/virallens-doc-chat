@@ -24,7 +24,15 @@ export default function Home() {
     router.replace("/login");
   }
 
-  if (!user) return <main className="p-8 text-sm text-stone-500">Loading…</main>;
+  if (!user)
+    return (
+      <main className="flex h-screen items-center justify-center bg-stone-50" aria-busy="true">
+        <div className="flex flex-col items-center gap-3 text-sm text-stone-500">
+          <span className="h-8 w-8 animate-spin rounded-full border-2 border-stone-300 border-t-stone-900" aria-hidden />
+          Loading your documents…
+        </div>
+      </main>
+    );
 
   return (
     <main className="flex h-screen flex-col bg-stone-50">
