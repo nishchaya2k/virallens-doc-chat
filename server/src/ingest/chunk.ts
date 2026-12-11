@@ -8,6 +8,8 @@ const OVERLAP_LINES = 2;
  * Split each page into chunks of whole lines. Chunks never cross a page boundary, so every
  * chunk cites exactly one page, and never split a line, so a table row is never cut in half.
  * The last few lines of a chunk repeat at the start of the next so context isn't lost at the seam.
+ * When a chunk starts in the middle of a table, the table's header row is repeated at its top, so
+ * "Kanpur | 3 | 4,000 | 900" still says which number is the hotel cap and which the meal allowance.
  */
 export function chunkPages(pages: string[]): Chunk[] {
   const chunks: Chunk[] = [];
@@ -18,13 +20,19 @@ export function chunkPages(pages: string[]): Chunk[] {
       .filter(Boolean);
     let buf: string[] = [];
     let size = 0;
+    let tableHeader: string | null = null;
     const flush = () => {
       if (buf.length === 0) return;
       chunks.push({ index: chunks.length, page: i + 1, content: buf.join("\n") });
       buf = buf.slice(-OVERLAP_LINES);
+      if (tableHeader && isTableRow(buf[0] ?? "") && !buf.includes(tableHeader)) buf.unshift(tableHeader);
       size = buf.reduce((n, l) => n + l.length + 1, 0);
     };
+    let prev = "";
     for (const line of lines) {
+      if (isTableRow(line) && !isTableRow(prev)) tableHeader = line;
+      else if (!isTableRow(line) && !isContinuation(line)) tableHeader = null;
+      prev = line;
       if (size + line.length > TARGET_CHARS && size > 0) flush();
       buf.push(line);
       size += line.length + 1;
@@ -56,3 +64,7 @@ function splitLongLine(line: string): string[] {
   if (cur) parts.push(cur);
   return parts;
 }
+
+const isTableRow = (line: string) => line.includes(" | ");
+// A wrapped table cell continues on a short line with no separators; it doesn't end the table.
+const isContinuation = (line: string) => line.length < 60;
