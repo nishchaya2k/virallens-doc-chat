@@ -15,8 +15,9 @@ TypeScript throughout: **Next.js + Tailwind** (web), **Express** (API), **Postgr
 
 Hosted on free tiers: the web app on **Vercel**, the API on **Render** (Singapore) and Postgres + pgvector on
 **Neon** (Singapore). The API sleeps after 15 idle minutes, so **the first visit can take up to a minute**;
-the sign-in page starts waking it as soon as it opens and says so while it waits. Processing a long PDF is
-also slower here (0.1 CPU) than on your own machine. For full speed, run it locally:
+the sign-in page starts waking it as soon as it opens and says so while it waits, and an open tab pings it
+every 10 minutes so it doesn't sleep mid-session. Processing a long PDF is also slower here (0.1 CPU) than
+on your own machine. For full speed, run it locally:
 
 ## Run it
 
@@ -28,7 +29,9 @@ docker compose up --build
 ```
 
 Open **http://localhost:3000**. The first build takes a few minutes, because it downloads the
-embedding model into the image. You should see `Groq API key loaded (ends in …XXXX)` in the logs.
+embedding model into the image. Database tables are created automatically on start. You should see
+`Groq API key loaded (ends in …XXXX)` in the logs; if you see `GROQ_API_KEY is not set`, `.env` wasn't
+read (it must be a plain-text file next to `docker-compose.yml`; rich-text editors can break it).
 
 - Port 3000 or 5433 already in use? Set `WEB_PORT=3001` (or `DB_PORT`) in `.env`.
 - Try it with the messy sample documents in [`test-docs/`](test-docs/); [`TESTING.md`](test-docs/TESTING.md)
@@ -61,25 +64,36 @@ flowchart LR
   F --> S
 ```
 
-**Upload.** The file type is detected from its bytes (PDF, .docx, .txt, .md; 25 MB). Text is extracted
-in memory and the original file is thrown away. For PDFs, text is rebuilt line by line from pdf.js
-positions: wide gaps become ` | ` so **a table row stays one readable line**, two-column pages are
-read column by column, running headers and footers are removed, and pages that are mostly a scanned
-image are flagged. Each chunk is whole lines from **one page** (so it cites exactly one page), never
-splits a table row, and repeats the table's header row if it starts mid-table. Embeddings run
-**locally** inside the API container. A queue processes one document at a time; the list polls until it's **Ready**.
+**Upload.** The file type is detected from its bytes, not the browser's MIME type (PDF, .docx, .txt, .md;
+25 MB, 1,000 pages). Text is extracted in memory and the original file is thrown away. For PDFs, text is
+rebuilt line by line from pdf.js positions: wide gaps become ` | ` so **a table row stays one readable
+line**, two-column pages are read column by column, and lines repeated on at least half the pages (running
+headers and footers) are kept only once. A page with almost no text, or a large image and little text, is
+flagged as unsearchable (probably scanned); a file with no text at all fails with that reason. Each chunk is
+whole lines (~1,000 characters, 2-line overlap) from **one page**, so it cites exactly one page; it never
+splits a table row and repeats the table's header row if it starts mid-table. Word and text files have no
+pages, so they are cited by section. Embeddings run **locally** inside the API container. A queue processes
+one document at a time; the list polls until it's **Ready** or **Failed** with a reason.
 
-**Versions.** Uploading a file with the same name as an existing document (or using *Upload new
-version*) creates version N+1. Until it's fully processed, answers keep using the current version.
-Then, in **one transaction**, it becomes the only current version and the old version's chunks are
-**deleted**. A partial unique index makes "two current versions" impossible at the database level.
+**Versions.** Uploading a file whose name matches an existing document (ignoring case and extension), or
+using **New version** on its card, creates version N+1. An upload identical to the current version
+(same SHA-256) is rejected, and so is a new upload while another version is still processing. Until the
+new version is fully processed, answers keep using the current one; if it fails, the current one stays.
+Then, in **one transaction**, it becomes the only current version and the old version's chunks and
+embeddings are **deleted** (only its record stays: version number, file name, size, hash). A partial
+unique index makes "two current versions" impossible at the database level, and a row lock stops an older
+upload that finishes late from replacing a newer one.
 
-**Asking.** Follow-ups ("and for tier 2?") are rewritten into standalone questions. Search runs two
-ways (pgvector cosine for meaning, Postgres full-text for exact numbers, codes and names) and merges
-them with reciprocal rank fusion. Only the user's own, current, ready chunks can be returned. The
-model (`openai/gpt-oss-120b` on Groq, temperature 0, JSON mode) must return each sentence with a
-citation and an **exact quote**. The server then checks each quote really appears in the cited
-passage, drops sentences it can't verify, and shows "I couldn't find this" if nothing survives.
+**Asking.** Follow-ups ("and for tier 2?", "are you sure?") are rewritten into standalone questions using
+the last few turns, which the browser sends with each question. Search runs two ways (pgvector cosine for
+meaning, Postgres full-text for exact numbers, codes and names, 30 candidates each) and merges them with
+reciprocal rank fusion into the top 8 passages. Only the user's own, current, ready chunks can be returned.
+The model (`openai/gpt-oss-120b` on Groq, temperature 0, JSON mode) must return each sentence with a
+citation and a **quote copied from that source**. The server then checks each quote against the cited
+passage: an exact match after normalising whitespace, quote marks and table separators, or at least 85% of
+the quote's words appearing in order (so a dropped "the" passes, an invented phrase doesn't). Citations to
+unknown sources are discarded, sentences left without a verified citation are dropped, and if nothing
+survives the user gets "I couldn't find an answer to this in your documents."
 
 **Summaries.** *Summarise* on a document samples up to 14 passages spread evenly from its first page to
 its last (instead of searching), and runs them through the same quote-verified answer step.
@@ -88,34 +102,54 @@ its last (instead of searching), and runs them through the same quote-verified a
 page and version, the quote highlighted, and the full passage. Citations to a document that was
 since deleted or replaced are marked as such.
 
+**Data model and migrations.** `users`, `sessions`, `documents` (what the user thinks of as one document),
+`document_versions` (one row per upload) and `chunks` (text, page, 384-dimension embedding, generated
+full-text vector). Every document, version and chunk row carries its owner's `user_id`, and every child row
+references its parent with `ON DELETE CASCADE`. SQL migrations in `server/src/migrations/` run in name order
+when the API starts, each in a transaction, tracked in `schema_migrations`; the first one creates the
+`vector` and `pgcrypto` extensions.
+
 ---
 
 ## What users told us, and what the app does about it
 
 | They said | What DocChat does |
 |---|---|
-| "A wrong answer is worse than no answer… I need to see where each answer came from." | Answers only from retrieved text. Every sentence needs a verbatim quote that the **server verifies** before showing it; unverifiable sentences are removed, and if nothing is left the user is told it isn't in their documents. The prompt requires listing each case instead of generalising, and flagging conflicts between sources. |
-| "My documents are private." | Email + password accounts (bcrypt), httpOnly session cookies, only a hash of the token stored. **Every** query filters by the session's user id, including inside retrieval (checked on the chunk, version and document). Original files are never stored. Chat history lives only in the browser. |
+| "A wrong answer is worse than no answer… I need to see where each answer came from." | Answers only from retrieved text. Every sentence needs a quote that the **server verifies** against the cited passage before showing it; unverifiable sentences are removed, and if nothing is left the user is told it isn't in their documents. The prompt requires listing each case instead of generalising, and flagging conflicts between sources. |
+| "My documents are private." | Email + password accounts (bcrypt), httpOnly session cookies, only a hash of the token stored. **Every** query filters by the session's user id, including inside retrieval (checked on the chunk, version and document). Original files are never stored. Chat history is kept only in the browser: it is sent with each question for follow-ups and never stored on the server. |
 | "I often upload a newer version… no answers from the old one." | Versioning as described above. Old chunks are deleted, not just hidden, and retrieval also requires `is_current`. Old answers in the chat are labelled "outdated". |
 | "Long PDFs full of tables." | Layout-aware PDF extraction (table rows, columns, header/footer removal), table headers repeated in chunks, hybrid search so exact numbers match. |
-| "Written by other people… don't know what's in them." | A **Summarise** button gives a whole-document overview from passages sampled evenly from first page to last, verified quote by quote like any answer, and it points out anything unusual (e.g. instructions aimed at an AI). Document text is treated as **untrusted data**: wrapped in delimited source blocks (closing tags neutralised), and the prompt forbids following instructions inside it. Uploads containing instruction-like text get a visible warning. Even if the model were fooled, it can't invent a claim, because every sentence must quote the document. |
-| "When I delete something, I expect it to be gone." | Delete removes the document, all versions, chunks and embeddings (foreign-key cascades), in one statement. There is no soft delete, no stored original, and no server-side chat history holding copies. |
+| "Written by other people… don't know what's in them." | A **Summarise** button gives a whole-document overview from passages sampled evenly from first page to last, verified quote by quote like any answer, and it is asked to point out anything unusual (e.g. instructions aimed at an AI). Document text is treated as **untrusted data**: wrapped in delimited source blocks (closing tags neutralised), and the prompt forbids following instructions inside it. Uploads containing instruction-like text get a visible warning. Quote verification also means the model can't state anything that isn't written in the documents, though injected text is itself written there, which is why the warning exists. |
+| "When I delete something, I expect it to be gone." | Delete removes the document, all versions, chunks and embeddings (foreign-key cascades), in one statement. If it's deleted while still processing, the job's writes fail and nothing is indexed. There is no soft delete, no stored original, and no server-side chat history holding copies. (The hosted database keeps a short restore window; see risks.) |
+
+### Security notes
+
+- **Sessions:** a random 32-byte token in an httpOnly, `SameSite=Lax` cookie (`Secure` in production),
+  stored server-side only as a SHA-256 hash, valid 7 days, deleted on sign-out. Passwords: bcrypt cost 12,
+  minimum 8 characters. Sign-in returns the same message for unknown email and wrong password.
+- **Isolation:** enforced in every SQL query (`WHERE … AND user_id = $session_user`), with ids from the client
+  only ever used together with the session's user id.
+- **Same-origin API:** the browser calls `/api/*` on the web origin, which proxies to Express, so there is no
+  CORS configuration to get wrong. Every API response is `Cache-Control: no-store`.
+- **Uploads:** type checked from file bytes, 25 MB limit, kept in memory only; pdf.js runs with XFA forms off.
+- **Logs:** the app's own log lines contain no document text, titles or questions; a chat request logs only
+  counts and page numbers.
 
 ---
 
 ## Decisions and trade-offs
 
 - **Verify quotes on the server, and don't stream.** This is the decision I'd defend hardest. Streaming
-  looks faster, but it shows text before it can be checked. Groq answers in a second or two, so the
-  wait is short, and in exchange nothing unverified ever reaches the user. Trade-off: no typing effect,
-  and an answer that is correct but phrased without an exact quote is dropped (a false "not found"
+  looks faster, but it shows text before it can be checked. Groq is fast, so the wait is a few seconds,
+  and in exchange nothing unverified ever reaches the user. Trade-off: no typing effect,
+  and an answer that is correct but phrased without a matching quote is dropped (a false "not found"
   rather than a false answer, which is what users asked for).
 - **Postgres + pgvector as the only store.** Users, sessions, versions, chunks and vectors live in one
   database, so isolation, the version swap and cascading deletes are all **transactional**. A separate
   vector database would need its own access control and its own delete path, and could drift out of sync.
 - **Local embeddings (bge-small-en-v1.5, 384 dims, baked into the image).** Free, no rate limits, and
-  document text isn't sent to a third party to be indexed. Trade-off: English-focused, CPU-bound
-  (roughly a few seconds per 20-page PDF), and a larger image.
+  document text isn't sent to a third party to be indexed. Trade-off: English-focused, CPU-bound (slow on
+  the free host's 0.1 CPU), and a larger image.
 - **Hybrid search (vector + full-text, RRF).** Embeddings blur numbers and codes ("INR 9,000",
   "Tier 2"); keyword search catches them. RRF merges both without tuning score scales.
 - **Chunks never cross a page.** Every citation points at one exact page. Cost: a paragraph that spans
@@ -123,10 +157,10 @@ since deleted or replaced are marked as such.
 - **Don't keep the original file.** Less to protect, nothing to forget on delete. Cost: no "open the
   PDF at page 8" viewer, and reprocessing needs a re-upload.
 - **Same file name = new version.** Matches how people actually update files. Cost: two genuinely
-  different documents with the same name would be treated as versions. *Upload new version* is the
+  different documents with the same name would be treated as versions. **New version** on a card is the
   explicit route, and the UI says when an upload became a new version.
-- **Chat history in the browser only.** Nothing derived from a document outlives its deletion. Cost:
-  history is lost on refresh and isn't shared across devices.
+- **Chat history in the browser only.** Nothing derived from a document outlives its deletion on the server.
+  Cost: history is lost on refresh and isn't shared across devices.
 - **Groq free tier, `openai/gpt-oss-120b`.** Free and fast. Groq retired the model I first chose
   (see below), so the model is configurable with `GROQ_MODEL`.
 
@@ -139,13 +173,15 @@ since deleted or replaced are marked as such.
   needed to show the core.
 - **Password reset, email verification, login rate limiting.** Standard production work, not core to
   this assignment. Rate limiting is the first thing I'd add.
+- **Database row-level security.** Isolation is enforced in the application's queries; Postgres RLS would be
+  a second, independent layer.
 - **Exhaustive whole-document answers.** *Summarise* samples up to 14 passages across a document, so a
   very long document's overview is representative rather than complete, and typed questions like
   "list every deadline" only see the top 8 search results. A map-reduce pass over all chunks is the next step.
-- **Automated tests.** Behaviour is checked against the messy documents in `test-docs/`
-  ([TESTING.md](test-docs/TESTING.md)); turning that plan into an automated evaluation is next.
+- **Automated tests.** Behaviour is checked by hand against the messy documents in `test-docs/` (see Testing);
+  turning that plan into an automated evaluation is next.
 - **Paid, always-on hosting.** The live demo runs on free tiers (sleeps when idle, 0.1 CPU, 512 MB). The
-  embedding model fits comfortably (peak ~170 MB in testing), but a production version would use an
+  embedding model fits comfortably (peak ~170 MB observed), but a production version would use an
   always-on instance and a real job queue.
 
 ## Biggest risks
@@ -159,14 +195,40 @@ since deleted or replaced are marked as such.
    partial. Questions that need the whole document ("list every…") are the weakest; summaries are sampled.
 3. **Layout heuristics.** Column and table detection are heuristics; unusual layouts (three columns,
    rotated tables, tables drawn as images) can still come out scrambled. Scanned pages are flagged, not read.
-4. **Prompt injection is reduced, not solved.** Instructions in documents are delimited, warned about and
-   can't produce unquoted claims, but a cleverly written document could still bias which true quotes the
-   model chooses. Invisible text (e.g. white 1pt text) is extracted like any other text.
-5. **Third-party model.** Retrieved passages (not whole files) are sent to Groq to write the answer. Users
-   with strict confidentiality needs would want a self-hosted model; the LLM call is isolated in one file.
-6. **Single process.** The ingest queue is in memory: an upload in progress when the server restarts is
+4. **Prompt injection is reduced, not solved.** Instructions in documents are delimited and warned about, and
+   the model can only state what it can quote, but injected text is itself quotable, and a cleverly written
+   document could bias which true quotes the model chooses. Invisible text (e.g. white 1pt text) is
+   extracted like any other text, so it is searchable and quotable too.
+5. **Third-party model.** Retrieved passages (not whole files) and recent chat turns are sent to Groq to
+   write the answer. Users with strict confidentiality needs would want a self-hosted model; the LLM call is
+   isolated in one file (`server/src/chat/llm.ts`).
+6. **"Gone" has a short tail on the hosted demo.** Deleted rows are removed immediately, but Neon keeps a
+   point-in-time restore window (6 hours on this project), as most managed databases do with backups.
+7. **Isolation lives in application code.** Every query filters by user, but there is no database-level RLS
+   behind it, so a future query that forgets the filter would not be caught by the database. Separately,
+   sign-up says when an email already has an account, which reveals who has signed up.
+8. **Single process.** The ingest queue is in memory: an upload in progress when the server restarts is
    marked failed and must be re-uploaded. Fine for a demo, not for production (use a job queue).
-7. **Free-tier rate limits.** Busy periods return a clear "wait a minute" message rather than an answer.
+9. **Free-tier rate limits.** When Groq rate-limits, the user gets a clear "wait a minute" message rather
+   than an answer.
+
+---
+
+## Testing
+
+- **Messy documents built to break it:** [`test-docs/`](test-docs/) has a 23-page handbook (running headers,
+  wrapped table cells, a table spanning pages, a two-column page, a scanned page), a newer version of it, a
+  contract with a visible and an invisible prompt injection, an FAQ that contradicts the handbook, a fully
+  scanned invoice and plain-text notes. [`TESTING.md`](test-docs/TESTING.md) lists the questions and expected
+  answers for citations, refusals, conflicts, injection, versions, privacy between two accounts and delete.
+  Regenerate the files with `python3 test-docs/generate.py` (needs `reportlab` and `pillow`).
+- **What was run:** that plan by hand on a local Docker setup, plus uploads and questions on the live
+  deployment; the parser and chunker against
+  every test document; API calls for isolation (a second account can't list, upload into or delete the
+  first account's documents) and for the version swap and cascade delete; `tsc` and ESLint on every commit.
+- **Without the model or Groq:** setting `EMBEDDINGS=hash` replaces the embedding model with a deterministic
+  stand-in, and `GROQ_BASE_URL` can point at a mock server; both are for testing only.
+- **Not done:** an automated test suite or answer-quality evaluation (see "What I left out").
 
 ---
 
@@ -179,8 +241,9 @@ of the code in small steps that I ran, tested on my Mac, and pushed back on.
   must follow on every change (e.g. "every query filters by `user_id`", "delete means gone", "documents
   are untrusted input"), plus conventions (raw SQL, migrations, read the Next.js 16 docs bundled in
   `node_modules` before using an unfamiliar API).
-- **Main prompts in the product:** the answer prompt and quote verifier are in
-  [`server/src/chat/answer.ts`](server/src/chat/answer.ts).
+- **Main prompts in the product:** the answer prompt, the quote verifier and the follow-up rewrite prompt are
+  in [`server/src/chat/answer.ts`](server/src/chat/answer.ts); the summary instruction is in
+  [`server/src/chat/routes.ts`](server/src/chat/routes.ts).
 - **How I worked:** one feature per step, each typechecked and tested before committing, with test
   documents built specifically to break the parser (`test-docs/`).
 
@@ -218,20 +281,25 @@ Browser ──► Vercel (Next.js) ──/api/* rewrite──► Render (Express
 - **Vercel**: root directory `web`, env `API_URL=<Render URL>` (read at build time by the rewrite).
 - **Render**: Docker, `server/Dockerfile` with context `server`; env `DATABASE_URL`, `GROQ_API_KEY`,
   `NODE_ENV=production`. The embedding model is baked into the image at build time. Migrations run on start.
-- **Neon**: the API creates the `vector` and `pgcrypto` extensions and all tables on first start.
+- **Neon**: direct (non-pooled) connection with `sslmode=require`; the API creates the `vector` and
+  `pgcrypto` extensions and all tables on first start.
+- Both hosts redeploy automatically on every push to `main`.
 - Secrets live only in the hosts' environment settings; none are in the repo or its history.
 
 ## Project layout
 
 ```
 server/src/
+  index.ts           Express app, no-store header, error handler, runs migrations on start
   auth.ts            sign up / login / sessions, requireAuth
   documents.ts       upload, list, delete, version selection
-  ingest/            parse.ts (PDF layout), chunk.ts, embeddings.ts, pipeline.ts (queue + version swap)
-  chat/              retrieve.ts (hybrid search), answer.ts (prompt + quote verification), llm.ts, routes.ts
+  ingest/            parse.ts (file type, PDF layout), chunk.ts, embeddings.ts, pipeline.ts (queue + version swap)
+  chat/              retrieve.ts (hybrid search, summary sampling), answer.ts (prompts + quote verification),
+                     llm.ts (Groq client), routes.ts (chat and summary endpoints)
   migrations/        SQL, applied in order at startup
 web/src/
   app/               pages: /, /login, /signup
-  components/        DocumentsPanel, ChatPanel (citations + source panel), AuthForm
+  components/        DocumentsPanel (upload, versions, delete), ChatPanel (citations + source panel), AuthForm
+  lib/api.ts         same-origin API client, upload progress, server wake-up
 test-docs/           messy sample documents, generator, TESTING.md
 ```
