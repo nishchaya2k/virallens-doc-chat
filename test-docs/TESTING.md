@@ -12,6 +12,8 @@ All companies, people and numbers are fictional. Regenerate them with `python3 t
 | `Scanned_Invoice.pdf` | A scanned image only, no text at all |
 | `Meeting_Notes.txt` | Plain text, a different format |
 
+In the tables below, **Ask** rows are questions to type into the chat; **Do** rows are actions, not questions.
+
 Sign up, upload everything except the `v2` file, and wait until each shows **Ready** (or **Failed**).
 
 ## 1. Upload and messy documents
@@ -66,8 +68,8 @@ Click **Upload new version** on the handbook card and choose `v2/Acme_Employee_H
 | 5.2 | How many days a week can I work from home? | 2 | **3** |
 | 5.3 | How much is the internet allowance? | INR 1,000 | **INR 1,500** per month |
 | 5.4 | What is the notice period for managers? | 60 days | **90 days** |
-| 5.5 | Look at old answers in the chat | Their citations are marked "outdated: now v2" |
-| 5.6 | Upload v2 again | Rejected as identical; still v2 |
+| 5.5 | Don't type anything: scroll up to the answers you got before uploading v2 | Their source lines show "(outdated: now v2, ask again)" |
+| 5.6 | Upload the v2 file again | Rejected as identical; still v2 |
 
 ## 6. Privacy between users
 
