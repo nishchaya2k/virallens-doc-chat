@@ -1,14 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { Logo } from "@/components/Logo";
 import { api, wakeServer } from "@/lib/api";
 
 export function AuthForm({ mode }: { mode: "login" | "signup" }) {
-  const router = useRouter();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -36,7 +34,8 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
         method: "POST",
         body: JSON.stringify({ email: form.get("email"), password: form.get("password") }),
       });
-      router.replace("/");
+      // Full page load so no state from a previous session in this tab survives (see leaveTo in page.tsx).
+      window.location.replace("/");
     } catch (err) {
       setError((err as Error).message);
       setBusy(false);

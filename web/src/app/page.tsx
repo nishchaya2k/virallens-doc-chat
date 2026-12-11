@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ChatPanel, type ChatControl } from "@/components/ChatPanel";
 import { DocumentsPanel } from "@/components/DocumentsPanel";
@@ -10,7 +9,6 @@ import { api, type User } from "@/lib/api";
 import type { DocumentRow } from "@/lib/types";
 
 export default function Home() {
-  const router = useRouter();
   const [user, setUser] = useState<User | null>(null);
   const [documents, setDocuments] = useState<DocumentRow[]>([]);
   const chat = useRef<ChatControl | null>(null);
@@ -18,8 +16,8 @@ export default function Home() {
   useEffect(() => {
     api<{ user: User }>("/auth/me")
       .then((d) => setUser(d.user))
-      .catch(() => router.replace("/login"));
-  }, [router]);
+      .catch(() => leaveTo("/login"));
+  }, []);
 
   const [signingOut, setSigningOut] = useState(false);
 
@@ -36,7 +34,7 @@ export default function Home() {
   async function logout() {
     setSigningOut(true);
     await api("/auth/logout", { method: "POST" }).catch(() => {});
-    router.replace("/login");
+    leaveTo("/login");
   }
 
   if (!user)
@@ -77,4 +75,13 @@ export default function Home() {
       </div>
     </main>
   );
+}
+
+/**
+ * Full page load, not a client-side navigation. Next.js keeps visited pages' state alive between
+ * client navigations, so without this the next person to sign in on the same tab would see the
+ * previous user's chat (and a stale "Signing out…").
+ */
+function leaveTo(path: string) {
+  window.location.replace(path);
 }

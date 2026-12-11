@@ -129,6 +129,9 @@ when the API starts, each in a transaction, tracked in `schema_migrations`; the 
   minimum 8 characters. Sign-in returns the same message for unknown email and wrong password.
 - **Isolation:** enforced in every SQL query (`WHERE … AND user_id = $session_user`), with ids from the client
   only ever used together with the session's user id.
+- **No state carried between users:** sign-in, sign-out and session expiry do a full page load, because
+  Next.js otherwise keeps visited pages' state alive across client-side navigations, which would show the
+  previous user's chat to the next person signing in on the same tab.
 - **Same-origin API:** the browser calls `/api/*` on the web origin, which proxies to Express, so there is no
   CORS configuration to get wrong. Every API response is `Cache-Control: no-store`.
 - **Uploads:** type checked from file bytes, 25 MB limit, kept in memory only; pdf.js runs with XFA forms off.
