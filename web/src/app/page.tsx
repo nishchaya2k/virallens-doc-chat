@@ -1,8 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
-import { ChatPanel } from "@/components/ChatPanel";
+import { useEffect, useRef, useState } from "react";
+import { ChatPanel, type ChatControl } from "@/components/ChatPanel";
 import { DocumentsPanel } from "@/components/DocumentsPanel";
 import { api, type User } from "@/lib/api";
 import type { DocumentRow } from "@/lib/types";
@@ -11,6 +11,7 @@ export default function Home() {
   const router = useRouter();
   const [user, setUser] = useState<User | null>(null);
   const [documents, setDocuments] = useState<DocumentRow[]>([]);
+  const chat = useRef<ChatControl | null>(null);
 
   useEffect(() => {
     api<{ user: User }>("/auth/me")
@@ -38,9 +39,9 @@ export default function Home() {
       </header>
       <div className="flex min-h-0 flex-1">
         <aside className="w-80 shrink-0 border-r border-stone-200 bg-stone-50">
-          <DocumentsPanel onChange={setDocuments} />
+          <DocumentsPanel onChange={setDocuments} onSummarise={(doc) => chat.current?.summarise(doc)} />
         </aside>
-        <ChatPanel documents={documents} />
+        <ChatPanel documents={documents} controlRef={chat} />
       </div>
     </main>
   );

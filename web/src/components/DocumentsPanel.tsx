@@ -6,7 +6,13 @@ import type { DocumentRow } from "@/lib/types";
 
 const ACCEPT = ".pdf,.docx,.txt,.md";
 
-export function DocumentsPanel({ onChange }: { onChange?: (docs: DocumentRow[]) => void }) {
+export function DocumentsPanel({
+  onChange,
+  onSummarise,
+}: {
+  onChange?: (docs: DocumentRow[]) => void;
+  onSummarise?: (doc: DocumentRow) => void;
+}) {
   const [docs, setDocs] = useState<DocumentRow[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [notice, setNotice] = useState<{ kind: "error" | "info"; text: string } | null>(null);
@@ -146,7 +152,7 @@ export function DocumentsPanel({ onChange }: { onChange?: (docs: DocumentRow[]) 
             {d.latest_status === "failed" && <p className="mt-2 text-xs text-red-700">{d.latest_error}</p>}
             {d.warning && d.latest_status !== "failed" && <p className="mt-2 text-xs text-amber-700">⚠ {d.warning}</p>}
 
-            <div className="mt-2 flex gap-3 text-xs">
+            <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs">
               {confirmDelete === d.id ? (
                 <>
                   <span className="text-stone-700">Delete permanently?</span>
@@ -159,6 +165,11 @@ export function DocumentsPanel({ onChange }: { onChange?: (docs: DocumentRow[]) 
                 </>
               ) : (
                 <>
+                  {d.current_version && onSummarise && (
+                    <button onClick={() => onSummarise(d)} className="font-medium text-stone-800 underline hover:text-stone-950">
+                      Summarise
+                    </button>
+                  )}
                   <button
                     onClick={() => {
                       versionTarget.current = d.id;

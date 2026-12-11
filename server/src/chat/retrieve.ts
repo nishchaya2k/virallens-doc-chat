@@ -66,3 +66,24 @@ function keywordQuery(q: string) {
   const words = q.toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}.,/-]*/gu) ?? [];
   return words.slice(0, 30).join(" OR ");
 }
+
+/**
+ * Up to `limit` passages spread evenly across one document's current version, first page to last,
+ * for whole-document questions like an overview. Same ownership and version checks as retrieve().
+ */
+export async function sampleDocument(userId: string, documentId: string, limit = 14) {
+  const { rows } = await pool.query<RetrievedChunk>(
+    `SELECT c.id, c.document_id, d.title, v.version, c.page_start AS page, v.paginated, c.content, 0 AS similarity
+     FROM chunks c
+     JOIN document_versions v ON v.id = c.version_id AND v.is_current AND v.status = 'ready' AND v.user_id = $1
+     JOIN documents d ON d.id = c.document_id AND d.user_id = $1
+     WHERE c.user_id = $1 AND c.document_id = $2
+     ORDER BY c.chunk_index`,
+    [userId, documentId],
+  );
+  if (rows.length <= limit) return rows;
+  // Always include the opening passage (it usually says what the document is), then spread the rest.
+  const picked = new Set<number>([0]);
+  for (let i = 1; picked.size < limit; i++) picked.add(Math.round((i * (rows.length - 1)) / (limit - 1)));
+  return [...picked].sort((a, b) => a - b).map((i) => rows[i]);
+}

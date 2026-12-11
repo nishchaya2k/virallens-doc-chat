@@ -72,6 +72,9 @@ model (`openai/gpt-oss-120b` on Groq, temperature 0, JSON mode) must return each
 citation and an **exact quote**. The server then checks each quote really appears in the cited
 passage, drops sentences it can't verify, and shows "I couldn't find this" if nothing survives.
 
+**Summaries.** *Summarise* on a document samples up to 14 passages spread evenly from its first page to
+its last (instead of searching), and runs them through the same quote-verified answer step.
+
 **Showing the source.** Each sentence has numbered citations. Clicking one opens the document,
 page and version, the quote highlighted, and the full passage. Citations to a document that was
 since deleted or replaced are marked as such.
@@ -86,7 +89,7 @@ since deleted or replaced are marked as such.
 | "My documents are private." | Email + password accounts (bcrypt), httpOnly session cookies, only a hash of the token stored. **Every** query filters by the session's user id, including inside retrieval (checked on the chunk, version and document). Original files are never stored. Chat history lives only in the browser. |
 | "I often upload a newer version… no answers from the old one." | Versioning as described above. Old chunks are deleted, not just hidden, and retrieval also requires `is_current`. Old answers in the chat are labelled "outdated". |
 | "Long PDFs full of tables." | Layout-aware PDF extraction (table rows, columns, header/footer removal), table headers repeated in chunks, hybrid search so exact numbers match. |
-| "Written by other people… don't know what's in them." | Document text is treated as **untrusted data**: wrapped in delimited source blocks (closing tags neutralised), and the prompt forbids following instructions inside it. Uploads containing instruction-like text get a visible warning. Even if the model were fooled, it can't invent a claim, because every sentence must quote the document. |
+| "Written by other people… don't know what's in them." | A **Summarise** button gives a whole-document overview from passages sampled evenly from first page to last, verified quote by quote like any answer, and it points out anything unusual (e.g. instructions aimed at an AI). Document text is treated as **untrusted data**: wrapped in delimited source blocks (closing tags neutralised), and the prompt forbids following instructions inside it. Uploads containing instruction-like text get a visible warning. Even if the model were fooled, it can't invent a claim, because every sentence must quote the document. |
 | "When I delete something, I expect it to be gone." | Delete removes the document, all versions, chunks and embeddings (foreign-key cascades), in one statement. There is no soft delete, no stored original, and no server-side chat history holding copies. |
 
 ---
@@ -127,8 +130,9 @@ since deleted or replaced are marked as such.
   needed to show the core.
 - **Password reset, email verification, login rate limiting.** Standard production work, not core to
   this assignment. Rate limiting is the first thing I'd add.
-- **Whole-document summaries.** Answers come from the top passages, so "summarise this PDF" covers only
-  what was retrieved. A per-document summary at upload (map-reduce over chunks) is the next feature.
+- **Exhaustive whole-document answers.** *Summarise* samples up to 14 passages across a document, so a
+  very long document's overview is representative rather than complete, and typed questions like
+  "list every deadline" only see the top 8 search results. A map-reduce pass over all chunks is the next step.
 - **Automated tests.** Behaviour is checked against the messy documents in `test-docs/`
   ([TESTING.md](test-docs/TESTING.md)); turning that plan into an automated evaluation is next.
 - **Deployment.** One command with Docker covers the requirement. Free hosts have too little memory for
@@ -142,7 +146,7 @@ since deleted or replaced are marked as such.
    answers, but over-generalisation can still happen. Next step: a second, cheap verification pass that
    checks each sentence is entailed by its quote.
 2. **Retrieval misses.** If the right passage isn't among the top 8, the answer is "not found" (safe) or
-   partial. Questions that need the whole document (summaries, "list every…") are the weakest.
+   partial. Questions that need the whole document ("list every…") are the weakest; summaries are sampled.
 3. **Layout heuristics.** Column and table detection are heuristics; unusual layouts (three columns,
    rotated tables, tables drawn as images) can still come out scrambled. Scanned pages are flagged, not read.
 4. **Prompt injection is reduced, not solved.** Instructions in documents are delimited, warned about and

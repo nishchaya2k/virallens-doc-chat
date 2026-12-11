@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
 import { api } from "@/lib/api";
 import type { DocumentRow } from "@/lib/types";
 
@@ -24,7 +24,9 @@ function turnText(t: Turn): string {
   return "I couldn't find that in the documents.";
 }
 
-export function ChatPanel({ documents }: { documents: DocumentRow[] }) {
+export type ChatControl = { summarise: (doc: DocumentRow) => void };
+
+export function ChatPanel({ documents, controlRef }: { documents: DocumentRow[]; controlRef?: RefObject<ChatControl | null> }) {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [busy, setBusy] = useState(false);
   const [scope, setScope] = useState<string>("all");
@@ -38,6 +40,25 @@ export function ChatPanel({ documents }: { documents: DocumentRow[] }) {
   useEffect(() => {
     bottom.current?.scrollIntoView({ behavior: "smooth" });
   }, [turns, busy]);
+
+  async function summarise(doc: DocumentRow) {
+    if (busy) return;
+    setTurns((t) => [...t, { role: "user", text: `Summarise "${doc.title}"` }]);
+    setBusy(true);
+    try {
+      const response = await api<ChatResponse>("/chat/summary", { method: "POST", body: JSON.stringify({ documentId: doc.id }) });
+      setTurns((t) => [...t, { role: "assistant", response }]);
+    } catch (err) {
+      setTurns((t) => [...t, { role: "error", text: (err as Error).message }]);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Lets the documents list trigger a summary here. Assigning a ref is not a render-time state update.
+  useEffect(() => {
+    if (controlRef) controlRef.current = { summarise };
+  });
 
   async function ask(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
