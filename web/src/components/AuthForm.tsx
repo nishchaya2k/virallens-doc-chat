@@ -9,6 +9,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
   const router = useRouter();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const isSignup = mode === "signup";
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
@@ -48,14 +49,25 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
           </label>
           <label className="block">
             <span className="mb-1 block text-sm font-medium text-stone-700">Password</span>
-            <input
-              name="password"
-              type="password"
-              required
-              minLength={8}
-              autoComplete={isSignup ? "new-password" : "current-password"}
-              className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm outline-none focus:border-stone-900"
-            />
+            <div className="relative">
+              <input
+                name="password"
+                type={showPassword ? "text" : "password"}
+                required
+                minLength={8}
+                autoComplete={isSignup ? "new-password" : "current-password"}
+                className="w-full rounded-lg border border-stone-300 py-2 pr-10 pl-3 text-sm outline-none focus:border-stone-900"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                aria-pressed={showPassword}
+                className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-1 text-stone-500 hover:text-stone-900"
+              >
+                <EyeIcon crossed={showPassword} />
+              </button>
+            </div>
             {isSignup && <span className="mt-1 block text-xs text-stone-500">At least 8 characters.</span>}
           </label>
           {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
@@ -74,5 +86,16 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
         </p>
       </div>
     </main>
+  );
+}
+
+/** An eye to reveal the password; crossed out while it is visible (click to hide). */
+function EyeIcon({ crossed }: { crossed: boolean }) {
+  return (
+    <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" />
+      <circle cx="12" cy="12" r="3" />
+      {crossed && <path d="M4 4l16 16" />}
+    </svg>
   );
 }

@@ -4,6 +4,9 @@ import pg from "pg";
 import { config } from "./config.js";
 
 export const pool = new pg.Pool({ connectionString: config.databaseUrl });
+// An idle connection dropped by the database (e.g. a DB restart) must not crash the API;
+// the pool discards it and opens a new one on the next query.
+pool.on("error", (err) => console.error("idle database connection lost:", err.message));
 
 /** Runs every .sql file in migrations/ once, in name order, tracked in schema_migrations. */
 export async function migrate(): Promise<void> {

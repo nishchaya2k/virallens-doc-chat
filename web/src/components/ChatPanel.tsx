@@ -113,18 +113,28 @@ export function ChatPanel({ documents, controlRef }: { documents: DocumentRow[];
           <div className="mx-auto flex max-w-2xl flex-col gap-2">
             <div className="flex items-center gap-2 text-xs text-stone-500">
               <span>Search in</span>
-              <select
-                value={effectiveScope}
-                onChange={(e) => setScope(e.target.value)}
-                className="rounded-md border border-stone-300 bg-white px-2 py-1 text-xs text-stone-700"
-              >
-                <option value="all">All documents</option>
-                {ready.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.title}
-                  </option>
-                ))}
-              </select>
+              <div className="relative">
+                <select
+                  value={effectiveScope}
+                  onChange={(e) => setScope(e.target.value)}
+                  aria-label="Search in"
+                  className="max-w-64 appearance-none truncate rounded-md border border-stone-300 bg-white py-1 pr-8 pl-2.5 text-xs text-stone-700 outline-none focus:border-stone-900"
+                >
+                  <option value="all">All documents</option>
+                  {ready.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.title}
+                    </option>
+                  ))}
+                </select>
+                <svg
+                  aria-hidden
+                  viewBox="0 0 16 16"
+                  className="pointer-events-none absolute top-1/2 right-2.5 h-3 w-3 -translate-y-1/2 text-stone-500"
+                >
+                  <path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </div>
             </div>
             <div className="flex gap-2">
               <input

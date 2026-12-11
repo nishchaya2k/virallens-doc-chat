@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import type { DocumentRow } from "@/lib/types";
 
@@ -74,23 +74,70 @@ export function DocumentsPanel({
     await refresh();
   }
 
-  function onDrop(e: DragEvent) {
-    e.preventDefault();
-    setDragging(false);
-    if (e.dataTransfer.files.length) uploadFiles(e.dataTransfer.files);
-  }
+  // Files can be dropped anywhere on the page, not only on the upload box. This also stops the
+  // browser from opening a dropped PDF itself and navigating away from the app.
+  const uploadRef = useRef(uploadFiles);
+  useEffect(() => {
+    uploadRef.current = uploadFiles;
+  });
+  useEffect(() => {
+    let depth = 0;
+    const hasFiles = (e: globalThis.DragEvent) => e.dataTransfer?.types.includes("Files") ?? false;
+    const onEnter = (e: globalThis.DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      depth++;
+      setDragging(true);
+    };
+    const onOver = (e: globalThis.DragEvent) => {
+      if (hasFiles(e)) e.preventDefault();
+    };
+    const onLeave = (e: globalThis.DragEvent) => {
+      if (!hasFiles(e)) return;
+      depth = Math.max(0, depth - 1);
+      if (depth === 0) setDragging(false);
+    };
+    const onDrop = (e: globalThis.DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      depth = 0;
+      setDragging(false);
+      if (e.dataTransfer?.files.length) uploadRef.current(e.dataTransfer.files);
+    };
+    window.addEventListener("dragenter", onEnter);
+    window.addEventListener("dragover", onOver);
+    window.addEventListener("dragleave", onLeave);
+    window.addEventListener("drop", onDrop);
+    return () => {
+      window.removeEventListener("dragenter", onEnter);
+      window.removeEventListener("dragover", onOver);
+      window.removeEventListener("dragleave", onLeave);
+      window.removeEventListener("drop", onDrop);
+    };
+  }, []);
 
   return (
     <section className="flex h-full flex-col">
+      {dragging && (
+        <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-stone-900/40 p-8">
+          <div className="rounded-2xl border-2 border-dashed border-white bg-white/95 px-10 py-8 text-center shadow-xl">
+            <p className="text-base font-semibold text-stone-900">Drop to upload</p>
+            <p className="mt-1 text-sm text-stone-500">PDF, Word, .txt or .md · up to 25 MB</p>
+          </div>
+        </div>
+      )}
       <div className="border-b border-stone-200 p-4">
         <h2 className="mb-3 text-sm font-semibold text-stone-900">Your documents</h2>
         <div
-          onDragOver={(e) => {
-            e.preventDefault();
-            setDragging(true);
+          role="button"
+          tabIndex={0}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              versionTarget.current = null;
+              fileInput.current?.click();
+            }
           }}
-          onDragLeave={() => setDragging(false)}
-          onDrop={onDrop}
           onClick={() => {
             versionTarget.current = null;
             fileInput.current?.click();
@@ -99,7 +146,7 @@ export function DocumentsPanel({
             dragging ? "border-stone-900 bg-stone-100" : "border-stone-300 hover:border-stone-500"
           }`}
         >
-          <p className="font-medium text-stone-800">Drop files or click to upload</p>
+          <p className="font-medium text-stone-800">Drop files anywhere or click to upload</p>
           <p className="mt-1 text-xs text-stone-500">PDF, Word, .txt or .md · up to 25 MB</p>
         </div>
         <input

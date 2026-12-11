@@ -31,3 +31,16 @@ input::placeholder,
 textarea::placeholder {
   color: #a8a29e;
 }
+
+/* Tailwind's reset gives buttons the default arrow cursor; clickable things should show a pointer. */
+button:not(:disabled),
+[role="button"],
+select,
+label[for],
+a[href] {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
