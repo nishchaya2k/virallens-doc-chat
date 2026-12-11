@@ -27,12 +27,18 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = new FormData(e.currentTarget);
+    const email = String(form.get("email") ?? "").trim();
+    const password = String(form.get("password") ?? "");
+    // Our own checks instead of the browser's validation bubbles, which flicker as the mouse moves.
+    if (!email || !password) return setError("Enter your email and password.");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return setError("Enter a valid email address.");
+    if (isSignup && password.length < 8) return setError("Password must be at least 8 characters.");
     setBusy(true);
     setError("");
     try {
       await api(`/auth/${mode}`, {
         method: "POST",
-        body: JSON.stringify({ email: form.get("email"), password: form.get("password") }),
+        body: JSON.stringify({ email, password }),
       });
       // Full page load so no state from a previous session in this tab survives (see leaveTo in page.tsx).
       window.location.replace("/");
@@ -63,13 +69,13 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
             The server isn&apos;t responding. Please refresh the page in a minute.
           </p>
         )}
-        <form onSubmit={onSubmit} className="space-y-4 rounded-xl border border-stone-200 bg-white p-6 shadow-sm">
+        <form onSubmit={onSubmit} noValidate className="space-y-4 rounded-xl border border-stone-200 bg-white p-6 shadow-sm">
           <label className="block">
             <span className="mb-1 block text-sm font-medium text-stone-700">Email</span>
             <input
               name="email"
               type="email"
-              required
+              aria-required="true"
               autoComplete="email"
               className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm outline-none focus:border-stone-900"
             />
@@ -80,8 +86,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
               <input
                 name="password"
                 type={showPassword ? "text" : "password"}
-                required
-                minLength={8}
+                aria-required="true"
                 autoComplete={isSignup ? "new-password" : "current-password"}
                 className="w-full rounded-lg border border-stone-300 py-2 pr-10 pl-3 text-sm outline-none focus:border-stone-900"
               />

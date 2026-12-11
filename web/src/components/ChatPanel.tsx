@@ -226,16 +226,11 @@ export function ChatPanel({
                 name="q"
                 autoComplete="off"
                 maxLength={2000}
-                disabled={ready.length === 0}
-                placeholder={
-                  ready.length
-                    ? "Ask a question about your documents…"
-                    : "Waiting for a document…"
-                }
+                placeholder="Ask a question about your documents…"
                 className="flex-1 rounded-lg border border-stone-300 px-3 py-2 text-sm outline-none focus:border-stone-900 disabled:bg-stone-100"
               />
               <button
-                disabled={busy || ready.length === 0}
+                disabled={busy}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-stone-900 px-4 py-2 text-sm font-medium text-white hover:bg-stone-700 disabled:opacity-40"
               >
                 <SendHorizontal className="h-4 w-4" aria-hidden />
