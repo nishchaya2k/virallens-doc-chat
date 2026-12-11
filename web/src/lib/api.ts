@@ -31,3 +31,30 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (!res.ok) throw new ApiError(data.error ?? `Request failed (${res.status})`, res.status);
   return data as T;
 }
+
+/** POST a FormData upload with progress reporting (0-100). Same error handling as api(). */
+export function uploadWithProgress<T>(path: string, form: FormData, onProgress: (percent: number) => void): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `/api${path}`);
+    xhr.withCredentials = true;
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) onProgress(Math.round((e.loaded / e.total) * 100));
+    };
+    xhr.onerror = () => reject(new ApiError("Can't reach the server. Check your connection and try again.", 0));
+    xhr.onload = () => {
+      const isJson = xhr.getResponseHeader("content-type")?.includes("application/json");
+      if ([502, 503, 504].includes(xhr.status) && !isJson)
+        return reject(
+          new ApiError("The server is waking up (free hosting sleeps when idle). Please wait up to a minute and try again.", xhr.status),
+        );
+      let data: { error?: string } = {};
+      try {
+        data = JSON.parse(xhr.responseText);
+      } catch {}
+      if (xhr.status < 200 || xhr.status >= 300) return reject(new ApiError(data.error ?? `Upload failed (${xhr.status})`, xhr.status));
+      resolve(data as T);
+    };
+    xhr.send(form);
+  });
+}

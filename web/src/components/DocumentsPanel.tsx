@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api } from "@/lib/api";
+import { api, uploadWithProgress } from "@/lib/api";
 import type { DocumentRow } from "@/lib/types";
 
 const ACCEPT = ".pdf,.docx,.txt,.md";
@@ -18,6 +18,7 @@ export function DocumentsPanel({
   const [notice, setNotice] = useState<{ kind: "error" | "info"; text: string } | null>(null);
   const [dragging, setDragging] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [uploads, setUploads] = useState<{ key: string; name: string; percent: number }[]>([]);
   const fileInput = useRef<HTMLInputElement>(null);
   const versionTarget = useRef<string | null>(null);
 
@@ -46,12 +47,15 @@ export function DocumentsPanel({
 
   async function uploadFiles(files: FileList | File[], documentId?: string) {
     setNotice(null);
-    for (const file of Array.from(files)) {
+    const list = Array.from(files).map((file, i) => ({ file, key: `${Date.now()}-${i}-${file.name}` }));
+    setUploads((u) => [...u, ...list.map(({ file, key }) => ({ key, name: file.name, percent: 0 }))]);
+    for (const { file, key } of list) {
       const form = new FormData();
       form.append("file", file);
       if (documentId) form.append("documentId", documentId);
+      const setPercent = (percent: number) => setUploads((u) => u.map((x) => (x.key === key ? { ...x, percent } : x)));
       try {
-        const res = await api<{ isNewVersion: boolean; document: DocumentRow }>("/documents", { method: "POST", body: form });
+        const res = await uploadWithProgress<{ isNewVersion: boolean; document: DocumentRow }>("/documents", form, setPercent);
         if (res.isNewVersion)
           setNotice({
             kind: "info",
@@ -59,9 +63,11 @@ export function DocumentsPanel({
           });
       } catch (err) {
         setNotice({ kind: "error", text: `${file.name}: ${(err as Error).message}` });
+      } finally {
+        setUploads((u) => u.filter((x) => x.key !== key));
+        await refresh().catch(() => {});
       }
     }
-    await refresh();
   }
 
   async function remove(id: string) {
@@ -160,6 +166,28 @@ export function DocumentsPanel({
             e.target.value = "";
           }}
         />
+        {uploads.length > 0 && (
+          <ul className="mt-3 space-y-2" aria-live="polite">
+            {uploads.map((u) => (
+              <li key={u.key} className="text-xs text-stone-600">
+                <div className="mb-1 flex justify-between gap-2">
+                  <span className="truncate">{u.name}</span>
+                  <span className="shrink-0 tabular-nums">{u.percent < 100 ? `${u.percent}%` : "Checking…"}</span>
+                </div>
+                <div
+                  className="h-1.5 overflow-hidden rounded-full bg-stone-200"
+                  role="progressbar"
+                  aria-label={`Uploading ${u.name}`}
+                  aria-valuenow={u.percent}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                >
+                  <div className="h-full rounded-full bg-stone-900 transition-all duration-200" style={{ width: `${u.percent}%` }} />
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
         {notice && (
           <p
             className={`mt-3 rounded-lg px-3 py-2 text-xs ${
