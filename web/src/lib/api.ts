@@ -58,3 +58,20 @@ export function uploadWithProgress<T>(path: string, form: FormData, onProgress: 
     xhr.send(form);
   });
 }
+
+/**
+ * Free hosting puts the API to sleep after ~15 idle minutes and it takes up to a minute to wake.
+ * Ping it early (e.g. when the sign-in page opens) so it is usually awake by the time it's needed.
+ * Resolves true once it answers, false after `timeoutMs`.
+ */
+export async function wakeServer(timeoutMs = 90_000): Promise<boolean> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      const res = await fetch("/api/health", { cache: "no-store" });
+      if (res.ok && res.headers.get("content-type")?.includes("application/json")) return true;
+    } catch {}
+    await new Promise((r) => setTimeout(r, 3000));
+  }
+  return false;
+}
