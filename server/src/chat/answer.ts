@@ -163,7 +163,10 @@ export async function standaloneQuestion(question: string, history: { role: "use
       {
         role: "system",
         content:
-          "Rewrite the user's latest question so it can be understood without the conversation. Keep names, numbers and terms. Do not answer it. Reply with the rewritten question only.",
+          "Rewrite the user's latest message as a standalone question that can be understood without the conversation. " +
+          "Keep names, numbers and terms. If it refers to the previous answer (e.g. 'are you sure?', 'why?', 'explain more', " +
+          "'where does it say that?'), restate the topic of that answer as the question, e.g. 'What is the notice period " +
+          "for employees who resign?'. Do not answer it. Reply with the rewritten question only.",
       },
       { role: "user", content: `Conversation:\n${transcript}\n\nLatest question: ${question}` },
     ],
