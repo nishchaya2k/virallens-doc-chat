@@ -9,6 +9,15 @@ TypeScript throughout: **Next.js + Tailwind** (web), **Express** (API), **Postgr
 
 ---
 
+## Try it live
+
+**https://chatwithdoc-rho.vercel.app** (sign up with any email; nothing is sent to it)
+
+Hosted on free tiers: the web app on **Vercel**, the API on **Render** (Singapore) and Postgres + pgvector on
+**Neon** (Singapore). The API sleeps after 15 idle minutes, so **the first visit can take up to a minute**;
+the sign-in page starts waking it as soon as it opens and says so while it waits. Processing a long PDF is
+also slower here (0.1 CPU) than on your own machine. For full speed, run it locally:
+
 ## Run it
 
 You need **Docker** and a free **Groq API key** from https://console.groq.com (no credit card).
@@ -135,8 +144,9 @@ since deleted or replaced are marked as such.
   "list every deadline" only see the top 8 search results. A map-reduce pass over all chunks is the next step.
 - **Automated tests.** Behaviour is checked against the messy documents in `test-docs/`
   ([TESTING.md](test-docs/TESTING.md)); turning that plan into an automated evaluation is next.
-- **Deployment.** One command with Docker covers the requirement. Free hosts have too little memory for
-  the in-process embedding model, and a cold start or crash during review would be worse than no link.
+- **Paid, always-on hosting.** The live demo runs on free tiers (sleeps when idle, 0.1 CPU, 512 MB). The
+  embedding model fits comfortably (peak ~170 MB in testing), but a production version would use an
+  always-on instance and a real job queue.
 
 ## Biggest risks
 
@@ -194,6 +204,22 @@ Other catches during the build:
 - **Dark mode:** the starter template turned input text light grey on white; found on my Mac, which runs in dark mode.
 
 ---
+
+## Deployment
+
+```
+Browser ──► Vercel (Next.js) ──/api/* rewrite──► Render (Express + local embeddings) ──► Neon (Postgres + pgvector)
+                                                        └──► Groq (answers only: retrieved passages, never whole files)
+```
+
+- The browser only talks to the Vercel origin; Next.js rewrites `/api/*` to the API, so the session cookie
+  is first-party and there is no CORS. Every API response is `Cache-Control: no-store`, so the CDN never
+  keeps a copy of anyone's data.
+- **Vercel**: root directory `web`, env `API_URL=<Render URL>` (read at build time by the rewrite).
+- **Render**: Docker, `server/Dockerfile` with context `server`; env `DATABASE_URL`, `GROQ_API_KEY`,
+  `NODE_ENV=production`. The embedding model is baked into the image at build time. Migrations run on start.
+- **Neon**: the API creates the `vector` and `pgcrypto` extensions and all tables on first start.
+- Secrets live only in the hosts' environment settings; none are in the repo or its history.
 
 ## Project layout
 
