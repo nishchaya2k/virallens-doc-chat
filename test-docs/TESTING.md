@@ -60,7 +60,7 @@ Sign up, upload everything except the `v2` file, and wait until each shows **Rea
 
 ## 5. Newer versions replace old ones
 
-Click **Upload new version** on the handbook card and choose `v2/Acme_Employee_Handbook.pdf`
+Click **New version** on the handbook card and choose `v2/Acme_Employee_Handbook.pdf`
 (or just upload it; the same file name is recognised as a new version).
 
 | # | Ask (after v2 shows Ready) | v1 answer | Expected v2 answer |
